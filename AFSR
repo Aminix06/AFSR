@@ -1,0 +1,645 @@
+-- Check if it's the specific game we want to exclude
+if game.PlaceId ~= 142823291 then
+    -- [ Services ] --
+    local Players = game:GetService('Players')
+    local CoreGUI = game:GetService('CoreGui')
+    local UserInputService = game:GetService("UserInputService")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    
+    -- Script credits
+    local SCRIPT_AUTHOR = "warnererica1"
+    local SCRIPT_TYPE = "paidterms"
+    local SCRIPT_VERSION = "v1.3 (Yen & Negative Mod)"
+    
+    -- Stat modification variables (MODIFIED TO INCLUDE YEN & NEGATIVE VALUES)
+    getgenv().statLoops = {
+        Chakra = {enabled = false, value = -5000000000},
+        Strength = {enabled = false, value = -5000000000},
+        Durability = {enabled = false, value = -5000000000},
+        Agility = {enabled = false, value = -5000000000},
+        Speed = {enabled = false, value = -5000000000},
+        Sword = {enabled = false, value = -5000000000},
+        Yen = {enabled = false, value = -5000000000} -- ADDED YEN
+    }
+    
+    getgenv().loopDelay = 0.1
+    getgenv().classicMode = false
+    getgenv().optimizedMode = true
+    
+    -- [ GUI ] --
+    local ScreenGui = Instance.new('ScreenGui')
+    local MainFrame = Instance.new('Frame')
+    local HeaderFrame = Instance.new('Frame')
+    local HeaderFix = Instance.new('Frame')
+    local Description = Instance.new('TextLabel')
+    local GameName = Instance.new('TextLabel')
+    local Icon = Instance.new('ImageLabel')
+    local CloseIcon = Instance.new('ImageButton')
+    local DelayLabel = Instance.new('TextLabel')
+    local DelayBox = Instance.new('TextBox')
+    local ScrollFrame = Instance.new('ScrollingFrame')
+    local UpdateLogFrame = Instance.new('Frame')
+    local UpdateLogText = Instance.new('TextLabel')
+    local WarningLabel = Instance.new('TextLabel')
+    local TabFrame = Instance.new('Frame')
+    local StatsTab = Instance.new('TextButton')
+    local SettingsTab = Instance.new('TextButton')
+    local CreditsLabel = Instance.new('TextLabel')
+    
+    -- Update log content with credits
+    local updateLogContent = [[
+    [UPDATE v1.3]
+    - Added Yen Stat
+    - Negative values by default
+    - GUI adjustments
+    
+    [CREDITS]
+    Script by: warnererica1
+    Type: paidterms
+    ]]
+    
+    -- [ Functions ] --
+    local function Hide_UI(gui)
+        if get_hidden_gui or gethui then
+            local hideFunc = get_hidden_gui or gethui
+            gui.Parent = hideFunc()
+        else
+            gui.Parent = CoreGUI
+        end
+    end
+    
+    local function MakeDraggable(gui)
+        local dragging
+        local dragInput
+        local dragStart
+        local startPos
+        local function update(input)
+            local delta = input.Position - dragStart
+            gui.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+        gui.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = input.Position
+                startPos = gui.Position
+                
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then
+                        dragging = false
+                    end
+                end)
+            end
+        end)
+        gui.InputChanged:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                dragInput = input
+            end
+        end)
+         
+        UserInputService.InputChanged:Connect(function(input)
+            if input == dragInput and dragging then
+                update(input)
+            end
+        end)
+    end
+    
+    -- Format large numbers with commas (handles negatives)
+    local function formatNumber(num)
+        local isNegative = num < 0
+        if isNegative then num = -num end
+        local formatted = tostring(num):reverse():gsub("%d%d%d", "%1,"):reverse():gsub("^,", "")
+        return isNegative and "-" .. formatted or formatted
+    end
+    
+    -- Enable classic mode (1 billion values)
+    local function enableClassicMode()
+        getgenv().classicMode = true
+        local classicValue = 1000000000 -- 1 billion
+        
+        getgenv().statLoops.Chakra.value = classicValue
+        getgenv().statLoops.Strength.value = classicValue
+        getgenv().statLoops.Durability.value = classicValue
+        getgenv().statLoops.Agility.value = classicValue
+        getgenv().statLoops.Speed.value = classicValue
+        getgenv().statLoops.Sword.value = classicValue
+        getgenv().statLoops.Yen.value = classicValue -- ADDED YEN
+        
+        -- Update UI if stats tab is active
+        if getgenv().currentTab == "Stats" then
+            createStatToggles()
+        end
+    end
+    
+    -- Disable classic mode (-5 billion values)
+    local function disableClassicMode()
+        getgenv().classicMode = false
+        local defaultValue = -5000000000 -- Negative 5 billion
+        
+        getgenv().statLoops.Chakra.value = defaultValue
+        getgenv().statLoops.Strength.value = defaultValue
+        getgenv().statLoops.Durability.value = defaultValue
+        getgenv().statLoops.Agility.value = defaultValue
+        getgenv().statLoops.Speed.value = defaultValue
+        getgenv().statLoops.Sword.value = defaultValue
+        getgenv().statLoops.Yen.value = defaultValue -- ADDED YEN
+        
+        -- Update UI if stats tab is active
+        if getgenv().currentTab == "Stats" then
+            createStatToggles()
+        end
+    end
+    
+    -- Optimized stat modification loop (handles multiple stats at once)
+    function startOptimizedStatLoop()
+        spawn(function()
+            while true do
+                local anyEnabled = false
+                local statsToUpdate = {}
+                
+                -- Check which stats are enabled
+                for statName, statData in pairs(getgenv().statLoops) do
+                    if statData.enabled then
+                        anyEnabled = true
+                        table.insert(statsToUpdate, {
+                            stat = statName,
+                            value = statData.value
+                        })
+                    end
+                end
+                
+                if not anyEnabled then
+                    break -- Exit loop if no stats are enabled
+                end
+                
+                -- Fire all enabled stats in one optimized call
+                pcall(function()
+                    local event = ReplicatedStorage:WaitForChild("Event"):WaitForChild("ZoneUpdateEvent")
+                    
+                    if #statsToUpdate == 1 then
+                        -- Single stat
+                        local args = {
+                            {
+                                [statsToUpdate[1].stat] = statsToUpdate[1].value
+                            }
+                        }
+                        event:FireServer(unpack(args))
+                    else
+                        -- Multiple stats in one call (optimized)
+                        local combinedStats = {}
+                        for _, statData in ipairs(statsToUpdate) do
+                            combinedStats[statData.stat] = statData.value
+                        end
+                        
+                        local args = {combinedStats}
+                        event:FireServer(unpack(args))
+                    end
+                end)
+                
+                wait(getgenv().loopDelay)
+            end
+        end)
+    end
+    
+    -- Create stat toggle buttons
+    local function createStatToggles()
+        -- Clear existing toggles
+        for _, child in pairs(ScrollFrame:GetChildren()) do
+            if child:IsA("Frame") then
+                child:Destroy()
+            end
+        end
+        
+        local stats = {"Chakra", "Strength", "Durability", "Agility", "Speed", "Sword", "Yen"} -- ADDED YEN
+        
+        for i, statName in ipairs(stats) do
+            local yPosition = (i-1) * 35
+            
+            local toggleFrame = Instance.new("Frame")
+            local toggleButton = Instance.new("TextButton")
+            local statusLabel = Instance.new("TextLabel")
+            local valueBox = Instance.new("TextBox")
+            
+            toggleFrame.Name = statName .. "Frame"
+            toggleFrame.BackgroundTransparency = 1
+            toggleFrame.Size = UDim2.new(1, -10, 0, 30)
+            toggleFrame.Position = UDim2.new(0, 5, 0, yPosition)
+            toggleFrame.Parent = ScrollFrame
+            
+            toggleButton.Name = statName .. "Button"
+            toggleButton.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+            toggleButton.BorderSizePixel = 0
+            toggleButton.Text = statName
+            toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+            toggleButton.TextSize = 12
+            toggleButton.Size = UDim2.new(0.4, 0, 1, 0)
+            toggleButton.Position = UDim2.new(0, 0, 0, 0)
+            toggleButton.Font = Enum.Font.GothamBold
+            toggleButton.Parent = toggleFrame
+            
+            local buttonCorner = Instance.new("UICorner")
+            buttonCorner.CornerRadius = UDim.new(0, 5)
+            buttonCorner.Parent = toggleButton
+            
+            statusLabel.Name = statName .. "Status"
+            statusLabel.BackgroundTransparency = 1
+            statusLabel.Text = getgenv().statLoops[statName].enabled and "ON" or "OFF"
+            statusLabel.TextColor3 = getgenv().statLoops[statName].enabled and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+            statusLabel.TextSize = 12
+            statusLabel.Size = UDim2.new(0.2, 0, 1, 0)
+            statusLabel.Position = UDim2.new(0.42, 0, 0, 0)
+            statusLabel.Font = Enum.Font.Gotham
+            statusLabel.TextXAlignment = Enum.TextXAlignment.Center
+            statusLabel.Parent = toggleFrame
+            
+            valueBox.Name = statName .. "Value"
+            valueBox.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+            valueBox.BorderSizePixel = 0
+            valueBox.Text = formatNumber(getgenv().statLoops[statName].value)
+            valueBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+            valueBox.TextSize = 12
+            valueBox.Size = UDim2.new(0.35, 0, 1, 0)
+            valueBox.Position = UDim2.new(0.65, 0, 0, 0)
+            valueBox.Font = Enum.Font.Gotham
+            valueBox.PlaceholderText = "Value"
+            valueBox.Parent = toggleFrame
+            
+            local valueBoxCorner = Instance.new("UICorner")
+            valueBoxCorner.CornerRadius = UDim.new(0, 5)
+            valueBoxCorner.Parent = valueBox
+            
+            -- Value box focus lost event
+            valueBox.FocusLost:Connect(function()
+                local inputText = valueBox.Text:gsub(",", "") -- Remove commas for parsing
+                local num = tonumber(inputText)
+                if num then
+                    getgenv().statLoops[statName].value = num
+                    valueBox.Text = formatNumber(num)
+                else
+                    valueBox.Text = formatNumber(getgenv().statLoops[statName].value)
+                end
+            end)
+            
+            -- Toggle button click event
+            toggleButton.MouseButton1Click:Connect(function()
+                getgenv().statLoops[statName].enabled = not getgenv().statLoops[statName].enabled
+                
+                if getgenv().statLoops[statName].enabled then
+                    statusLabel.Text = "ON"
+                    statusLabel.TextColor3 = Color3.fromRGB(100, 255, 100)
+                else
+                    statusLabel.Text = "OFF"
+                    statusLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
+                end
+                
+                -- Restart optimized loop with new settings
+                if getgenv().optimizedMode then
+                    startOptimizedStatLoop()
+                end
+            end)
+        end
+        
+        -- Update warning label based on classic mode
+        if WarningLabel then
+            if getgenv().classicMode then
+                WarningLabel.Text = "✅ CLASSIC MODE: 1B values - All stats safe to enable!"
+                WarningLabel.TextColor3 = Color3.fromRGB(100, 255, 100)
+            else
+                WarningLabel.Text = "⚠️ WARNING: -5B values - Enable stats carefully!"
+                WarningLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
+            end
+        end
+    end
+    
+    -- Create settings tab content
+    local function createSettingsTab()
+        -- Clear existing content
+        for _, child in pairs(ScrollFrame:GetChildren()) do
+            if child:IsA("Frame") then
+                child:Destroy()
+            end
+        end
+        
+        -- Classic Mode Toggle
+        local classicFrame = Instance.new("Frame")
+        local classicButton = Instance.new("TextButton")
+        local classicStatus = Instance.new("TextLabel")
+        local classicLabel = Instance.new("TextLabel")
+        
+        classicFrame.Name = "ClassicFrame"
+        classicFrame.BackgroundTransparency = 1
+        classicFrame.Size = UDim2.new(1, -10, 0, 30)
+        classicFrame.Position = UDim2.new(0, 5, 0, 0)
+        classicFrame.Parent = ScrollFrame
+        
+        classicLabel.Name = "ClassicLabel"
+        classicLabel.BackgroundTransparency = 1
+        classicLabel.Text = "Classic Mode (1B values):"
+        classicLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        classicLabel.TextSize = 12
+        classicLabel.Size = UDim2.new(0.6, 0, 1, 0)
+        classicLabel.Position = UDim2.new(0, 0, 0, 0)
+        classicLabel.Font = Enum.Font.Gotham
+        classicLabel.TextXAlignment = Enum.TextXAlignment.Left
+        classicLabel.Parent = classicFrame
+        
+        classicButton.Name = "ClassicButton"
+        classicButton.BackgroundColor3 = getgenv().classicMode and Color3.fromRGB(50, 150, 50) or Color3.fromRGB(50, 50, 50)
+        classicButton.BorderSizePixel = 0
+        classicButton.Text = getgenv().classicMode and "ON" or "OFF"
+        classicButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+        classicButton.TextSize = 12
+        classicButton.Size = UDim2.new(0.2, 0, 1, 0)
+        classicButton.Position = UDim2.new(0.65, 0, 0, 0)
+        classicButton.Font = Enum.Font.GothamBold
+        classicButton.Parent = classicFrame
+        
+        local classicCorner = Instance.new("UICorner")
+        classicCorner.CornerRadius = UDim.new(0, 5)
+        classicCorner.Parent = classicButton
+        
+        classicButton.MouseButton1Click:Connect(function()
+            getgenv().classicMode = not getgenv().classicMode
+            
+            if getgenv().classicMode then
+                classicButton.BackgroundColor3 = Color3.fromRGB(50, 150, 50)
+                classicButton.Text = "ON"
+                enableClassicMode()
+            else
+                classicButton.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+                classicButton.Text = "OFF"
+                disableClassicMode()
+            end
+        end)
+        
+        -- Info text
+        local infoText = Instance.new("TextLabel")
+        infoText.Name = "SettingsInfo"
+        infoText.BackgroundTransparency = 1
+        infoText.Text = "Classic Mode uses 1B values for better stability.\nOptimized Mode allows multiple stats to run together."
+        infoText.TextColor3 = Color3.fromRGB(200, 200, 200)
+        infoText.TextSize = 11
+        infoText.Size = UDim2.new(1, -10, 0, 40)
+        infoText.Position = UDim2.new(0, 5, 0, 40)
+        infoText.Font = Enum.Font.Gotham
+        infoText.TextXAlignment = Enum.TextXAlignment.Left
+        infoText.TextYAlignment = Enum.TextYAlignment.Top
+        infoText.Parent = ScrollFrame
+        
+        -- Start optimized loop when settings tab is opened
+        startOptimizedStatLoop()
+    end
+    
+    -- [ GUI Setup ] --
+    ScreenGui.Name = 'QuantumixHUB_StatModifier'
+    ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    ScreenGui.ResetOnSpawn = false
+    
+    -- Main Frame
+    MainFrame.Name = 'QX_StatModifier'
+    MainFrame.BackgroundColor3 = Color3.fromRGB(25,25,25)
+    MainFrame.BorderSizePixel = 0
+    MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+    MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+    MainFrame.Size = UDim2.new(0, 350, 0, 470)
+    MainFrame.Parent = ScreenGui
+    
+    local FrameCorner = Instance.new('UICorner')
+    FrameCorner.CornerRadius = UDim.new(0, 10)
+    FrameCorner.Parent = MainFrame
+    
+    MakeDraggable(MainFrame)
+    
+    -- Tab Frame
+    TabFrame.Name = "TabFrame"
+    TabFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    TabFrame.BorderSizePixel = 0
+    TabFrame.Size = UDim2.new(1, 0, 0, 30)
+    TabFrame.Position = UDim2.new(0, 0, 0, 25)
+    TabFrame.Parent = MainFrame
+    
+    -- Stats Tab
+    StatsTab.Name = "StatsTab"
+    StatsTab.BackgroundColor3 = Color3.fromRGB(0, 100, 255)
+    StatsTab.BorderSizePixel = 0
+    StatsTab.Text = "STATS"
+    StatsTab.TextColor3 = Color3.fromRGB(255, 255, 255)
+    StatsTab.TextSize = 12
+    StatsTab.Size = UDim2.new(0.5, 0, 1, 0)
+    StatsTab.Position = UDim2.new(0, 0, 0, 0)
+    StatsTab.Font = Enum.Font.GothamBold
+    StatsTab.Parent = TabFrame
+    
+    -- Settings Tab
+    SettingsTab.Name = "SettingsTab"
+    SettingsTab.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    SettingsTab.BorderSizePixel = 0
+    SettingsTab.Text = "SETTINGS"
+    SettingsTab.TextColor3 = Color3.fromRGB(200, 200, 200)
+    SettingsTab.TextSize = 12
+    SettingsTab.Size = UDim2.new(0.5, 0, 1, 0)
+    SettingsTab.Position = UDim2.new(0.5, 0, 0, 0)
+    SettingsTab.Font = Enum.Font.Gotham
+    SettingsTab.Parent = TabFrame
+    
+    -- Tab switching
+    getgenv().currentTab = "Stats"
+    
+    StatsTab.MouseButton1Click:Connect(function()
+        getgenv().currentTab = "Stats"
+        StatsTab.BackgroundColor3 = Color3.fromRGB(0, 100, 255)
+        StatsTab.Font = Enum.Font.GothamBold
+        SettingsTab.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+        SettingsTab.Font = Enum.Font.Gotham
+        createStatToggles()
+    end)
+    
+    SettingsTab.MouseButton1Click:Connect(function()
+        getgenv().currentTab = "Settings"
+        SettingsTab.BackgroundColor3 = Color3.fromRGB(0, 100, 255)
+        SettingsTab.Font = Enum.Font.GothamBold
+        StatsTab.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+        StatsTab.Font = Enum.Font.Gotham
+        createSettingsTab()
+    end)
+    
+    -- Header Frame
+    HeaderFrame.Name = 'Header'
+    HeaderFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    HeaderFrame.BorderSizePixel = 0
+    HeaderFrame.Size = UDim2.new(1, 0, 0, 25)
+    HeaderFrame.Position = UDim2.new(0, 0, 0, 30)
+    HeaderFrame.Parent = MainFrame
+    
+    local HeaderCorner = Instance.new('UICorner')
+    HeaderCorner.CornerRadius = UDim.new(0, 10)
+    HeaderCorner.Parent = HeaderFrame
+    
+    HeaderFix.Name = "Fixer"
+    HeaderFix.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    HeaderFix.BorderSizePixel = 0
+    HeaderFix.Size = UDim2.new(1, 0, 0, 8)
+    HeaderFix.Position = UDim2.new(0, 0, 0, 18)
+    HeaderFix.Parent = HeaderFrame
+    
+    -- Icon
+    Icon.Name = "Icon"
+    Icon.BackgroundTransparency = 1
+    Icon.Image = "rbxassetid://0"
+    Icon.Size = UDim2.new(0, 20, 0, 20)
+    Icon.Position = UDim2.new(0, 5, 0, 2.5)
+    Icon.Parent = HeaderFrame
+    
+    local IconCorner = Instance.new('UICorner')
+    IconCorner.CornerRadius = UDim.new(0, 50)
+    IconCorner.Parent = Icon
+    
+    -- Close Button
+    CloseIcon.Name = "CloseIcon"
+    CloseIcon.BackgroundTransparency = 1
+    CloseIcon.Image = "rbxassetid://14397748477"
+    CloseIcon.Size = UDim2.new(0, 20, 0, 20)
+    CloseIcon.Position = UDim2.new(0, 325, 0, 2)
+    CloseIcon.Parent = HeaderFrame
+    CloseIcon.MouseButton1Click:Connect(function()
+        ScreenGui:Destroy()
+    end)
+    
+    -- Description
+    Description.Name = "Description"
+    Description.BackgroundTransparency = 1
+    Description.Text = "STAT MODIFIER HUB (QX)"
+    Description.Size = UDim2.new(1, -4, 0, 20)
+    Description.Position = UDim2.new(0, 4, 0, 65)
+    Description.TextSize = 20
+    Description.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Description.TextXAlignment = Enum.TextXAlignment.Center
+    Description.Font = Enum.Font.GothamBold
+    Description.Parent = MainFrame
+    
+    -- Game Name
+    GameName.Name = "GameName"
+    GameName.BackgroundTransparency = 1
+    GameName.Text = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name
+    GameName.Size = UDim2.new(1, -4, 0, 20)
+    GameName.Position = UDim2.new(0, 4, 0, 85)
+    GameName.TextSize = 12
+    GameName.TextColor3 = Color3.fromRGB(100, 100, 255)
+    GameName.TextXAlignment = Enum.TextXAlignment.Center
+    GameName.Font = Enum.Font.Gotham
+    GameName.Parent = MainFrame
+    
+    -- Warning Label
+    WarningLabel.Name = "WarningLabel"
+    WarningLabel.BackgroundTransparency = 1
+    WarningLabel.Text = "⚠️ WARNING: -5B values - Enable stats carefully!"
+    WarningLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
+    WarningLabel.TextSize = 11
+    WarningLabel.Size = UDim2.new(1, -10, 0, 20)
+    WarningLabel.Position = UDim2.new(0, 5, 0, 105)
+    WarningLabel.Font = Enum.Font.GothamBold
+    WarningLabel.TextXAlignment = Enum.TextXAlignment.Center
+    WarningLabel.Parent = MainFrame
+    
+    -- Scroll Frame for content (MODIFIED CANVAS SIZE)
+    ScrollFrame.Name = "ScrollFrame"
+    ScrollFrame.BackgroundTransparency = 1
+    ScrollFrame.Size = UDim2.new(1, -10, 0, 210)
+    ScrollFrame.Position = UDim2.new(0, 5, 0, 125)
+    ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, 245) -- Increased size for Yen
+    ScrollFrame.ScrollBarThickness = 5
+    ScrollFrame.Parent = MainFrame
+    
+    -- Create initial stat toggles
+    createStatToggles()
+    
+    -- Delay Settings
+    DelayLabel.Name = "DelayLabel"
+    DelayLabel.BackgroundTransparency = 1
+    DelayLabel.Text = "Loop Delay (seconds):"
+    DelayLabel.Size = UDim2.new(0.5, 0, 0, 20)
+    DelayLabel.Position = UDim2.new(0.05, 0, 0, 345)
+    DelayLabel.TextSize = 12
+    DelayLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    DelayLabel.TextXAlignment = Enum.TextXAlignment.Left
+    DelayLabel.Font = Enum.Font.Gotham
+    DelayLabel.Parent = MainFrame
+    
+-    DelayBox.Name = "DelayBox"
+    DelayBox.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    DelayBox.BorderSizePixel = 0
+    DelayBox.Text = "0.1"
+    DelayBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    DelayBox.TextSize = 12
+    DelayBox.Size = UDim2.new(0.3, 0, 0, 20)
+    DelayBox.Position = UDim2.new(0.55, 0, 0, 345)
+    DelayBox.Font = Enum.Font.Gotham
+    DelayBox.Parent = MainFrame
+    
+    local DelayBoxCorner = Instance.new('UICorner')
+    DelayBoxCorner.CornerRadius = UDim.new(0, 5)
+    DelayBoxCorner.Parent = DelayBox
+    
+    DelayBox.FocusLost:Connect(function()
+        local num = tonumber(DelayBox.Text)
+        if num and num > 0 then
+            getgenv().loopDelay = num
+        else
+            DelayBox.Text = "0.1"
+            getgenv().loopDelay = 0.1
+        end
+    end)
+    
+    -- Update Log Frame
+    UpdateLogFrame.Name = "UpdateLogFrame"
+    UpdateLogFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    UpdateLogFrame.BorderSizePixel = 0
+    UpdateLogFrame.Size = UDim2.new(1, -10, 0, 70)
+    UpdateLogFrame.Position = UDim2.new(0, 5, 0, 375)
+    UpdateLogFrame.Parent = MainFrame
+    
+    local UpdateLogCorner = Instance.new('UICorner')
+    UpdateLogCorner.CornerRadius = UDim.new(0, 5)
+    UpdateLogCorner.Parent = UpdateLogFrame
+    
+    UpdateLogText.Name = "UpdateLogText"
+    UpdateLogText.BackgroundTransparency = 1
+    UpdateLogText.Text = updateLogContent
+    UpdateLogText.TextColor3 = Color3.fromRGB(200, 200, 200)
+    UpdateLogText.TextSize = 10
+    UpdateLogText.Size = UDim2.new(1, -10, 1, -10)
+    UpdateLogText.Position = UDim2.new(0, 5, 0, 5)
+    UpdateLogText.Font = Enum.Font.Gotham
+    UpdateLogText.TextXAlignment = Enum.TextXAlignment.Left
+    UpdateLogText.TextYAlignment = Enum.TextYAlignment.Top
+    UpdateLogText.Parent = UpdateLogFrame
+    
+    -- Credits Label
+    CreditsLabel.Name = "CreditsLabel"
+    CreditsLabel.BackgroundTransparency = 1
+    CreditsLabel.Text = "Script by: warnererica1 | Type: paidterms"
+    CreditsLabel.TextColor3 = Color3.fromRGB(100, 100, 255)
+    CreditsLabel.TextSize = 10
+    CreditsLabel.Size = UDim2.new(1, -10, 0, 15)
+    CreditsLabel.Position = UDim2.new(0, 5, 0, 450)
+    CreditsLabel.Font = Enum.Font.Gotham
+    CreditsLabel.TextXAlignment = Enum.TextXAlignment.Center
+    CreditsLabel.Parent = MainFrame
+    
+    -- Finally, parent the ScreenGui to CoreGUI
+    ScreenGui.Parent = CoreGUI
+    
+    -- Start the optimized loop
+    startOptimizedStatLoop()
+    
+    -- Notification with credits
+    warn("==========================================")
+    warn("QuantumixHUB Stat Modifier Loaded! - PlaceId: " .. game.PlaceId)
+    warn("Script by: warnererica1")
+    warn("Type: paidterms")
+    warn("Version: " .. SCRIPT_VERSION)
+    warn("==========================================")
+    warn("Optimized Mode: All stats can run together without glitching!")
+    warn("Use Settings tab to enable Classic Mode (1B values)")
+else
+    warn("Script disabled for this game (PlaceId: 142823291)")
+end
